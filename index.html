@@ -516,10 +516,12 @@ body{padding:0!important}
 .it-h{display:grid;grid-template-columns:52px minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) 32px;gap:4px;padding:0 9px;font-size:11px;color:var(--muted);margin-top:6px}
 .prow .sm.ex2{grid-column:1/-1;background:var(--cvs-bg);color:var(--ink);border-radius:8px;padding:6px 8px;margin-top:4px}.pill.ex2p{background:var(--cvs);color:#fff;font-size:11px;padding:1px 7px;border-radius:6px;font-weight:700}
 #syncBadge.busy{color:var(--ok)}
+.gone-h{margin:16px 0 8px;padding:8px 12px;border-radius:10px;background:var(--soft);color:var(--muted);font-size:13px;font-weight:700;text-align:center}
+.gone .prow{opacity:.55;filter:grayscale(.6)}
 </style>
 </head>
 <body><div id="scroller">
-<div class="wrap" id="app"></div><div class="ver">버전 11.25-⑪</div>
+<div class="wrap" id="app"></div><div class="ver">버전 12.01-①</div>
 <div class="toast" id="toast" hidden></div>
 <div class="modal" id="modal" hidden></div>
 <div id="pcLayer" hidden><div class="pcbox"><div class="row between" style="padding:10px 12px;border-bottom:1px solid var(--line)"><b>🔍 도로명 주소 검색</b><button class="btn s" data-pcclose>닫기</button></div><div id="pcHost"></div></div></div>
@@ -1200,11 +1202,12 @@ function renderAdmin(g){
   const n=g.members.length, c1=g.members.filter(paid1).length, c2=g.members.filter(paid2).length;
   const sum1=g.members.reduce((a,m)=>a+s1(m),0), got1=g.members.reduce((a,m)=>a+(m.paid1||0),0);
   const sum2=g.members.reduce((a,m)=>a+s2(m),0), got2=g.members.reduce((a,m)=>a+(m.paid2||0),0);
-  const noAddr=g.members.filter(m=>!hasAddr(m)).length, packed=g.members.filter(m=>m.packed).length;
-  const sorted=[...g.members].sort((a,b)=>(a.packed?1:0)-(b.packed?1:0));
+  const act=g.members.filter(m=>!fullRf(m)), gone=g.members.filter(fullRf);
+  const noAddr=act.filter(m=>!hasAddr(m)).length, packed=act.filter(m=>m.packed).length;
+  const sorted=[...act].sort((a,b)=>(a.packed?1:0)-(b.packed?1:0));
   const T=V.tabA;
-  const unpaid=g.members.filter(m=>r1(m)>0||(g.stage2Open&&r2(m)>0)).length;
-  const visit=g.members.filter(m=>m.delivery!=='convenience'), conv=g.members.filter(m=>m.delivery==='convenience');
+  const unpaid=g.members.filter(m=>r1(m)>0||(g.stage2Open&&!fullRf(m)&&r2(m)>0)).length;
+  const visit=act.filter(m=>m.delivery!=='convenience'), conv=act.filter(m=>m.delivery==='convenience');
   const inClaude=!!(window.claude&&window.claude.use);
   return `
     ${g.demo?`<div class="card demo-note"><b>예시 공구예요.</b> 오른쪽 <b>참여자 화면</b>에서 이름을 누르면 사람마다 정산서(영수증)에 품목이 어떻게 찍히는지 볼 수 있어요. 폰에서는 위쪽 <b>참여자 화면</b>을 누르세요. 마음대로 눌러 봐도 실제 데이터에는 영향이 없어요.<div class="row end" style="margin-top:8px"><button class="btn s" id="demoOff">예시 지우기</button></div></div>`:''}
@@ -1251,14 +1254,14 @@ ${subtabs('status',[{id:'main',t:'현황·진행',c:'yellow'},{id:'close',t:'공
         <div class="row between hd2"><h2 style="margin:0;border:0;padding:0">참여자 ${n}명</h2><span class="row"><button class="btn s" id="formToMembers2">📋 폼에서 가져오기</button><button class="btn s p" id="addM">+ 추가</button></span></div>
         <p class="help" style="margin:4px 0 10px">입금 확인은 입금 탭, 배송지·포장은 배송 탭에서 합니다. 여기서는 누가 무엇을 샀는지와 진행 상태만 봅니다.</p>
         <div class="plist">
-          ${g.members.map(m=>{const ck=(ok,t)=>`<span class="st ${ok===null?'wait':ok?'ok':'no'}">${t} ${ok===null?'⏳':ok?'✅':'❌'}</span>`;return `
+          ${(()=>{const row=m=>{const ck=(ok,t)=>`<span class="st ${ok===null?'wait':ok?'ok':'no'}">${t} ${ok===null?'⏳':ok?'✅':'❌'}</span>`;return `
           <div class="prow c mrow" data-m="${m.id}">
             <div class="nm">${esc(m.name)}</div>
             <div class="amt num">${won(s1(m))}${g.stage2Open?` <span class="muted" style="font-size:11px;font-weight:400">+${won(s2(m))}</span>`:''}</div>
             <div class="sm it">${m.items.map(i=>`${esc(i.n)} <b>×${i.q}</b>`).join(' · ')||'<span class="muted">구매 내역 없음</span>'}</div>${(m.extra2||[]).length?`<div class="sm ex2"><span class="pill ex2p">2차 추가</span> ${m.extra2.map(i=>`${esc(i.n)} <b>×${i.q}</b>`).join(' · ')} <span class="muted">· ${won(ex2Sum(m))}</span></div>`:''}
             <div class="tools"><span class="sts">${ck(paid1(m),'1차')}${ck(g.stage2Open?paid2(m):null,'2차')}${ck(hasAddr(m),'배송지')}${rfAmt(m)>0?ck(m.refundDone?true:rfHasAcct(m)?null:false,'환불'):''}</span></div>
             <div class="tools" style="justify-content:flex-end;margin-top:2px"><button class="btn s" data-link="${m.id}">🔗 링크</button><button class="btn s" data-edit="${m.id}">수정</button><button class="btn s danger" data-del="${m.id}">삭제</button></div>
-          </div>`;}).join('')}
+          </div>`;};return act.map(row).join('')+(gone.length?`<div class="gone-h">↓ 전체 환불 ${gone.length}명 · 배송·2차에서 빠졌어요 (기록용)</div><div class="gone">${gone.map(row).join('')}</div>`:'');})()}
         </div>
       </div>
     </div>
@@ -1296,7 +1299,7 @@ ${subtabs('pay',[{id:'p1',t:'1차 입금',n:g.members.filter(m=>!paid1(m)).lengt
         <h2>1차 입금 · 현지 상품 금액</h2>
         ${g.members.length&&g.members.every(paid1)?`<div class="band" style="margin-bottom:10px">1차 입금 전체 완료입니다 :)</div>`:`<div class="band bad" style="margin-bottom:10px">1차 미입금 ${g.members.filter(m=>!paid1(m)).length}명 · ${won(g.members.reduce((a,m)=>a+r1(m),0))}</div>`}
         <div class="plist">
-          ${[...g.members].sort((a,b)=>(paid1(a)?1:0)-(paid1(b)?1:0)).map(m=>`
+          ${[...g.members].sort((a,b)=>((fullRf(a)?2:0)+(paid1(a)?1:0))-((fullRf(b)?2:0)+(paid1(b)?1:0))).map(m=>`
           <div class="prow c ${paid1(m)?'':'alert'}">
             <div class="nm">${esc(m.name)}</div><div class="amt num">${won(s1(m))}</div>
             <div class="tools">${r1(m)?`<span class="pill no">${won(r1(m))} 남음</span><button class="btn s p" data-paid1="${m.id}">전액 확인</button><input data-part1="${m.id}" inputmode="numeric" placeholder="부분 입금액" value="${m.paid1||''}">`:`<span class="pill ok">✅ 입금 확인</span><button class="btn s" data-un1="${m.id}">취소</button>`}</div>
@@ -1329,9 +1332,9 @@ ${subtabs('pay',[{id:'p1',t:'1차 입금',n:g.members.filter(m=>!paid1(m)).lengt
     </div><div class="subpanel" ${sub('pay','p2')?'':'hidden'}>
       <div class="card">
         <h2>2차 입금 · 배송비</h2>
-        ${!g.stage2Open?`<div class="band" style="background:var(--soft);color:var(--muted);margin-bottom:10px">2차 정산이 아직 비공개예요. "배송비 계산"에서 해외배송비를 넣고 공개하면 여기서 확인합니다.</div>`:g.members.length&&g.members.every(paid2)?`<div class="band" style="margin-bottom:10px">2차 입금 전체 완료입니다 :)</div>`:`<div class="band bad" style="margin-bottom:10px">2차 미입금 ${g.members.filter(m=>!paid2(m)).length}명 · ${won(g.members.reduce((a,m)=>a+r2(m),0))}</div>`}
+        ${!g.stage2Open?`<div class="band" style="background:var(--soft);color:var(--muted);margin-bottom:10px">2차 정산이 아직 비공개예요. "배송비 계산"에서 해외배송비를 넣고 공개하면 여기서 확인합니다.</div>`:act.length&&act.every(paid2)?`<div class="band" style="margin-bottom:10px">2차 입금 전체 완료입니다 :)</div>`:`<div class="band bad" style="margin-bottom:10px">2차 미입금 ${g.members.filter(m=>!paid2(m)).length}명 · ${won(g.members.reduce((a,m)=>a+r2(m),0))}</div>`}
         <div class="plist">
-          ${[...g.members].sort((a,b)=>(paid2(a)?1:0)-(paid2(b)?1:0)).map(m=>`
+          ${[...act].sort((a,b)=>(paid2(a)?1:0)-(paid2(b)?1:0)).map(m=>`
           <div class="prow c ${g.stage2Open&&!paid2(m)?'alert':''}">
             <div class="nm">${esc(m.name)}${g.carts.length>1?` <span class="muted" style="font-weight:400;font-size:12px">${cartName(g,m.cart||0)}</span>`:''}</div><div class="amt num">${won(s2(m))}</div>
             <div class="sm">${isFeeG(g)&&!(+m.overseas)?'해외배송비 없음(수고비 공구) + ':'해외배송비 '+won(+m.overseas||0)+' + '}국내 ${won(dom(m).fee)} <span class="muted">(${esc(dom(m).t)})</span>${ex2Sum(m)?` + 추가 상품 ${won(ex2Sum(m))}`:''}</div>
@@ -1587,7 +1590,7 @@ function bind(){
       if(j&&j.error){toast(j.error);} else if(j&&j.members){ j.members.forEach(x=>{const m=g.members.find(y=>y.id===x.id); if(m) Object.assign(m,{delivered:x.delivered,deliveredAt:x.deliveredAt,trackLv:x.trackLv,trackMsg:x.trackMsg,trackAt:x.trackAt});}); if(typeof j.step==='number'){g.step=j.step;} if(j.history) g.history=j.history; try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){} render(); const sm=j.summary||{}; toast(sm.moved?'전원 배달 완료 → 진행 단계가 "배송 완료"로 넘어갔어요 🎉':`조회 ${sm.withTrack||0}명 · 배송 완료 ${sm.done||0}명${sm.fail?` · 조회 실패 ${sm.fail}명`:''}`); }
     }catch(e){toast('조회 실패. 잠시 후 다시 시도해 주세요');} ta.disabled=false; };
   const cs=document.getElementById('courierSel'); if(cs) cs.onchange=e=>{g.courier=e.target.value;save();render();};
-  const rowsForLogi=()=>{const only=document.getElementById('onlyPaid').checked;return g.members.filter(x=>x.delivery!=='convenience').filter(x=>!only||(paid1(x)&&(!g.stage2Open||paid2(x)))).map((x,i)=>logiRow(g,x,i));};
+  const rowsForLogi=()=>{const only=document.getElementById('onlyPaid').checked;return g.members.filter(x=>!fullRf(x)&&x.delivery!=='convenience').filter(x=>!only||(paid1(x)&&(!g.stage2Open||paid2(x)))).map((x,i)=>logiRow(g,x,i));};
   const dl=document.getElementById('dlLogi'); if(dl) dl.onclick=()=>{const rows=rowsForLogi();if(!rows.length)return toast('내보낼 사람이 없어요');const miss=rows.filter(r=>!r.addr||!r.zip).length;if(miss)toast(`주소/우편번호 없는 ${miss}명은 빈칸으로 들어가요`);const u8=buildLogiXlsx(rows);saveFile(`로지아이_${g.title}_${new Date().toISOString().slice(0,10)}.xlsx`,new Blob([u8]));};
   const cp=document.getElementById('copySheet'); if(cp) cp.onclick=()=>copyText(rowsForLogi().map(r=>[r.i,r.name,r.phone,'',r.zip,r.addr,r.addr2,r.box,r.item,r.priceMan,r.memo].join('\t')).join('\n'),'접수표');
   const mb=document.getElementById('matchBtn'); if(mb) mb.onclick=()=>{
@@ -2197,7 +2200,7 @@ document.addEventListener('click',()=>setTimeout(fitAll,30),true);
 document.addEventListener('touchmove',e=>{ if(e.touches.length>1||(e.scale&&e.scale!==1)) e.preventDefault(); },{passive:false});
 
 /* 새 버전 자동 반영: 폰·깃허브가 예전 파일을 기억하고 있으면 최신 파일로 한 번 새로고침 */
-(function(){ if(!/^https?:/.test(location.protocol)) return; const MY='버전 11.25-⑪';
+(function(){ if(!/^https?:/.test(location.protocol)) return; const MY='버전 12.01-①';
   fetch(location.pathname+'?_='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{ const m=t.match(/버전 [0-9.]+-[①-⑳]/); const ord=v=>{const x=v.match(/([0-9]+)\.([0-9]+)-(.)/);return x?(+x[1])*10000+(+x[2])*100+('①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳'.indexOf(x[3])+1):0;}; if(!m||ord(m[0])<=ord(MY)) return;
     const k='gongu-verjump-'+m[0]; try{ if(sessionStorage.getItem(k)) return; sessionStorage.setItem(k,'1'); }catch(e){}
     location.replace(location.pathname+'?v='+Date.now()+location.hash); }).catch(()=>{}); })();
