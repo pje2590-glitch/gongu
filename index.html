@@ -518,10 +518,13 @@ body{padding:0!important}
 #syncBadge.busy{color:var(--ok)}
 .gone-h{margin:16px 0 8px;padding:8px 12px;border-radius:10px;background:var(--soft);color:var(--muted);font-size:13px;font-weight:700;text-align:center}
 .gone .prow{opacity:.55;filter:grayscale(.6)}
+.nk{font-weight:800}.rn{margin-left:6px;font-size:.78em;font-weight:500;color:var(--muted);white-space:nowrap}.rn::before{content:"("}.rn::after{content:")"}.rn.no{color:var(--bad)}
+s.rfx{color:var(--muted)}.rfx-t{color:var(--bad);font-size:11px;font-weight:700}
+.rn.no{display:block;margin:2px 0 0}.rn.no::before,.rn.no::after{content:""}
 </style>
 </head>
 <body><div id="scroller">
-<div class="wrap" id="app"></div><div class="ver">버전 12.01-①</div>
+<div class="wrap" id="app"></div><div class="ver">버전 12.02-②</div>
 <div class="toast" id="toast" hidden></div>
 <div class="modal" id="modal" hidden></div>
 <div id="pcLayer" hidden><div class="pcbox"><div class="row between" style="padding:10px 12px;border-bottom:1px solid var(--line)"><b>🔍 도로명 주소 검색</b><button class="btn s" data-pcclose>닫기</button></div><div id="pcHost"></div></div></div>
@@ -701,6 +704,10 @@ const dcls=m=>m.delivery==='convenience'?'cvs':'visit';
 const dpill=m=>`<span class="pill ${dcls(m)}">${esc(dom(m).t)}</span>`;
 const ex2Sum=m=>(m.extra2||[]).reduce((a,i)=>a+(+i.q||0)*((+i.p||0)+(+i.fee||0)),0);
 const s2=m=>fullRf(m)?0:(+m.overseas||0)+dom(m).fee+ex2Sum(m);
+/* 실제로 보낼 물건: 1차 상품에서 환불(못 산) 수량 빼고 + 2차 추가 상품 */
+const shipItems=m=>[...(m.items||[]).map(i=>({n:i.n,q:(+i.q||0)-Math.min(+i.rf||0,+i.q||0),v:(+i.p||0)+(+i.fee||0)})).filter(i=>i.q>0),...(m.extra2||[]).filter(i=>i.n&&(+i.q||0)>0).map(i=>({n:i.n,q:+i.q,v:(+i.p||0)+(+i.fee||0),ex:1}))];
+const shipVal=m=>shipItems(m).reduce((a,i)=>a+i.q*i.v,0);
+const packUl=m=>`<ul class="pack">${shipItems(m).map(i=>`<li><span>${i.ex?'<span class="pill ex2p">2차 추가</span> ':''}${esc(i.n)}</span><span class="qty">× ${i.q}</span></li>`).join('')||'<li><span class="muted">보낼 물건 없음</span></li>'}</ul>${rfItems(m).length?`<div class="sm" style="color:var(--bad);font-size:12px;margin-top:4px">빼고 포장 (환불): ${rfItems(m).map(i=>esc(i.n)+' ×'+Math.min(+i.rf||0,+i.q||0)).join(' · ')}</div>`:''}`;
 const rfItems=m=>(m.items||[]).filter(i=>(+i.rf||0)>0);
 const rfAmt=m=>rfItems(m).reduce((a,i)=>a+Math.min(+i.rf||0,+i.q||0)*((+i.p||0)+(+i.fee||0)),0);
 const rfFee=m=>rfItems(m).reduce((a,i)=>a+Math.min(+i.rf||0,+i.q||0)*(+i.fee||0),0);
@@ -756,6 +763,9 @@ const formOpen=g=>!!(g.form&&g.form.open)&&!formWaiting(g)&&!formExpired(g)&&!g.
 const fmtOpenAt=iso=>{const d=new Date(iso);return `${d.getMonth()+1}월 ${d.getDate()}일 ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;};
 const cartName=(g,ci)=>g.carts.length>1?`${ci+1}번 장바구니`:'';
 const rcvOf=m=>(m.rcv||m.name||'');
+/* 닉네임 크게 + 실명(받는 분) 작게 */
+const nmS=m=>nmH(m)+(m.rcv?'':'<span class="rn no">받는 분 실명 없음 · 수정에서 입력</span>');
+const nmH=m=>`<span class="nk">${esc(m.name)}</span>${m.rcv&&m.rcv!==m.name?`<span class="rn">${esc(m.rcv)}</span>`:''}`;
 const isAdminView=()=>!personal&&!formView;
 const addrDuePast=g=>!isAdminView()&&!!g.addrDue&&Date.now()>new Date(g.addrDue+'T23:59:59+09:00').getTime();
 const dueTxt=d=>{const x=new Date(d+'T12:00:00+09:00');return (x.getMonth()+1)+'/'+x.getDate()+'('+'일월화수목금토'[x.getDay()]+')';};
@@ -812,8 +822,8 @@ function subtabs(key,list){return `<div class="subtabs" role="tablist">${list.ma
 function tabs(list,cur,key){return `<div class="tabs" role="tablist">${list.map(t=>`<button role="tab" class="${t.c||''}" aria-selected="${t.id===cur}" data-tab="${key}:${t.id}">${esc(t.t)}${t.n?`<span class="n">${t.n}</span>`:''}</button>`).join('')}</div>`;}
 function logiRow(g,m,i){
   const box=m.box||dom(m).box;
-  const item=m.items[0]?(m.items.length>1?`${m.items[0].n.slice(0,6)} 외 ${m.items.length-1}건`:m.items[0].n):'굿즈';
-  return {i:i+1,name:rcvOf(m),phone:m.phone.replace(/\D/g,''),zip:m.zip||'',addr:m.addr||'',addr2:m.addr2||'',box,item:item.slice(0,10),price:s1(m),priceMan:Math.max(1,Math.round(s1(m)/10000)),memo:(m.memo||'').replace(/[^가-힣a-zA-Z0-9 ]/g,'').slice(0,30)};
+  const L=shipItems(m); const item=L[0]?(L.length>1?`${L[0].n.slice(0,6)} 외 ${L.length-1}건`:L[0].n):'굿즈';
+  return {i:i+1,name:rcvOf(m),phone:m.phone.replace(/\D/g,''),zip:m.zip||'',addr:m.addr||'',addr2:m.addr2||'',box,item:item.slice(0,10),price:shipVal(m),priceMan:Math.max(1,Math.round(shipVal(m)/10000)),memo:(m.memo||'').replace(/[^가-힣a-zA-Z0-9 ]/g,'').slice(0,30)};
 }
 
 /* 렌더 */
@@ -1256,9 +1266,9 @@ ${subtabs('status',[{id:'main',t:'현황·진행',c:'yellow'},{id:'close',t:'공
         <div class="plist">
           ${(()=>{const row=m=>{const ck=(ok,t)=>`<span class="st ${ok===null?'wait':ok?'ok':'no'}">${t} ${ok===null?'⏳':ok?'✅':'❌'}</span>`;return `
           <div class="prow c mrow" data-m="${m.id}">
-            <div class="nm">${esc(m.name)}</div>
+            <div class="nm">${nmH(m)}</div>
             <div class="amt num">${won(s1(m))}${g.stage2Open?` <span class="muted" style="font-size:11px;font-weight:400">+${won(s2(m))}</span>`:''}</div>
-            <div class="sm it">${m.items.map(i=>`${esc(i.n)} <b>×${i.q}</b>`).join(' · ')||'<span class="muted">구매 내역 없음</span>'}</div>${(m.extra2||[]).length?`<div class="sm ex2"><span class="pill ex2p">2차 추가</span> ${m.extra2.map(i=>`${esc(i.n)} <b>×${i.q}</b>`).join(' · ')} <span class="muted">· ${won(ex2Sum(m))}</span></div>`:''}
+            <div class="sm it">${m.items.map(i=>{const r=Math.min(+i.rf||0,+i.q||0);return r>=(+i.q||0)&&r?`<s class="rfx">${esc(i.n)} ×${i.q}</s> <span class="rfx-t">환불</span>`:`${esc(i.n)} <b>×${(+i.q||0)-r}</b>${r?` <span class="rfx-t">(${r}개 환불)</span>`:''}`;}).join(' · ')||'<span class="muted">구매 내역 없음</span>'}</div>${(m.extra2||[]).length?`<div class="sm ex2"><span class="pill ex2p">2차 추가</span> ${m.extra2.map(i=>`${esc(i.n)} <b>×${i.q}</b>`).join(' · ')} <span class="muted">· ${won(ex2Sum(m))}</span></div>`:''}
             <div class="tools"><span class="sts">${ck(paid1(m),'1차')}${ck(g.stage2Open?paid2(m):null,'2차')}${ck(hasAddr(m),'배송지')}${rfAmt(m)>0?ck(m.refundDone?true:rfHasAcct(m)?null:false,'환불'):''}</span></div>
             <div class="tools" style="justify-content:flex-end;margin-top:2px"><button class="btn s" data-link="${m.id}">🔗 링크</button><button class="btn s" data-edit="${m.id}">수정</button><button class="btn s danger" data-del="${m.id}">삭제</button></div>
           </div>`;};return act.map(row).join('')+(gone.length?`<div class="gone-h">↓ 전체 환불 ${gone.length}명 · 배송·2차에서 빠졌어요 (기록용)</div><div class="gone">${gone.map(row).join('')}</div>`:'');})()}
@@ -1290,9 +1300,9 @@ ${subtabs('pay',[{id:'p1',t:'1차 입금',n:g.members.filter(m=>!paid1(m)).lengt
         </div>`;}).join('')}
         <div class="row end" style="margin-top:10px"><button class="btn s" id="cartAdd">+ 장바구니 추가</button></div></div>
         <div class="grp"><div class="grp-h">사람별 해외배송비</div><p class="help">자동 배분된 금액입니다. 직접 바꾸면 그 사람은 고정됩니다.</p>
-        <div class="plist" style="margin-top:6px">${g.members.map(m=>`<div class="match"><span><b>${esc(m.name)}</b></span><span class="row"><input data-ov="${m.id}" inputmode="numeric" placeholder="해외배송비" value="${m.overseas||''}" style="width:110px;padding:4px 8px;font-size:14px;${m.ovManual?'border-color:var(--ink)':''}">${m.ovManual?`<button class="btn s" data-ovauto="${m.id}">고정 해제</button>`:''}<select data-dlv="${m.id}" style="width:auto;padding:4px 8px;font-size:14px"><option value="normal" ${m.delivery!=='convenience'?'selected':''}>일반 4,000</option><option value="convenience" ${m.delivery==='convenience'?'selected':''}>편의점 2,500</option></select><b class="num">= ${won(s2(m))}</b></span></div>`).join('')}</div></div>
+        <div class="plist" style="margin-top:6px">${g.members.map(m=>`<div class="match"><span><b>${nmH(m)}</b></span><span class="row"><input data-ov="${m.id}" inputmode="numeric" placeholder="해외배송비" value="${m.overseas||''}" style="width:110px;padding:4px 8px;font-size:14px;${m.ovManual?'border-color:var(--ink)':''}">${m.ovManual?`<button class="btn s" data-ovauto="${m.id}">고정 해제</button>`:''}<select data-dlv="${m.id}" style="width:auto;padding:4px 8px;font-size:14px"><option value="normal" ${m.delivery!=='convenience'?'selected':''}>일반 4,000</option><option value="convenience" ${m.delivery==='convenience'?'selected':''}>편의점 2,500</option></select><b class="num">= ${won(s2(m))}</b></span></div>`).join('')}</div></div>
         ${g.carts.length>1?`<div class="grp"><div class="grp-h">장바구니 배정</div><p class="help">사람마다 몇 번 장바구니로 주문했는지 고르세요.</p>
-        <div class="plist" style="margin-top:6px">${g.members.map(m=>`<div class="match"><span><b>${esc(m.name)}</b> <span class="muted" style="font-size:12px">${m.items.map(i=>esc(i.n)+'×'+i.q).join(', ')}</span></span><select data-cart="${m.id}" style="width:auto;padding:4px 8px;font-size:14px">${g.carts.map((c,ci)=>`<option value="${ci}" ${(m.cart||0)===ci?'selected':''}>${ci+1}번 장바구니</option>`).join('')}</select></div>`).join('')}</div></div>`:''}
+        <div class="plist" style="margin-top:6px">${g.members.map(m=>`<div class="match"><span><b>${nmH(m)}</b> <span class="muted" style="font-size:12px">${m.items.map(i=>esc(i.n)+'×'+i.q).join(', ')}</span></span><select data-cart="${m.id}" style="width:auto;padding:4px 8px;font-size:14px">${g.carts.map((c,ci)=>`<option value="${ci}" ${(m.cart||0)===ci?'selected':''}>${ci+1}번 장바구니</option>`).join('')}</select></div>`).join('')}</div></div>`:''}
       </div>
     </div><div class="subpanel" ${sub('pay','p1')?'':'hidden'}>
       <div class="card">
@@ -1301,7 +1311,7 @@ ${subtabs('pay',[{id:'p1',t:'1차 입금',n:g.members.filter(m=>!paid1(m)).lengt
         <div class="plist">
           ${[...g.members].sort((a,b)=>((fullRf(a)?2:0)+(paid1(a)?1:0))-((fullRf(b)?2:0)+(paid1(b)?1:0))).map(m=>`
           <div class="prow c ${paid1(m)?'':'alert'}">
-            <div class="nm">${esc(m.name)}</div><div class="amt num">${won(s1(m))}</div>
+            <div class="nm">${nmH(m)}</div><div class="amt num">${won(s1(m))}</div>
             <div class="tools">${r1(m)?`<span class="pill no">${won(r1(m))} 남음</span><button class="btn s p" data-paid1="${m.id}">전액 확인</button><input data-part1="${m.id}" inputmode="numeric" placeholder="부분 입금액" value="${m.paid1||''}">`:`<span class="pill ok">✅ 입금 확인</span><button class="btn s" data-un1="${m.id}">취소</button>`}</div>
           </div>`).join('')||'<p class="help">참여자가 없어요</p>'}
         </div>
@@ -1315,7 +1325,7 @@ ${subtabs('pay',[{id:'p1',t:'1차 입금',n:g.members.filter(m=>!paid1(m)).lengt
         <div class="row end" style="margin-bottom:8px"><button class="btn s" id="rfPull">↻ 참여자가 보낸 계좌 불러오기</button></div>
         <div class="plist">${[...tgt].sort((a,b)=>(a.refundDone?1:0)-(b.refundDone?1:0)).map(m=>`
           <div class="prow c ${m.refundDone?'':'alert'}">
-            <div class="nm">${esc(m.name)}</div><div class="amt num">${won(rfAmt(m))}</div>
+            <div class="nm">${nmH(m)}</div><div class="amt num">${won(rfAmt(m))}</div>
             <div class="sm">${rfItems(m).map(i=>esc(i.n)+' ×'+Math.min(+i.rf||0,+i.q||0)).join(' · ')}</div>${fullRf(m)?`<div class="sm" style="color:var(--bad)">전체 환불 · ${m.refundDone&&rfGoneAt(m)?(Date.now()>rfGoneAt(m)?'참여자 정산서 삭제됨 (기록은 남아요)':fmtRfT(rfGoneAt(m))+'에 참여자 정산서 삭제'):'환불 완료 24시간 뒤 참여자 정산서 삭제'}</div>`:''}
             <div class="sm">${rfHasAcct(m)?`🏦 <b>${esc(m.refundBank)} ${esc(m.refundAcct)}</b> · ${esc(m.refundHolder)}`:'<span class="muted">계좌 아직 안 보냄</span>'}</div>
             <div class="tools">${rfHasAcct(m)?`<button class="btn s" data-copy="${esc(m.refundBank+' '+String(m.refundAcct).replace(/[^0-9]/g,''))}" data-label="은행·계좌">계좌 복사</button>`:''}<button class="btn s" data-copy="${rfAmt(m)}" data-label="환불 금액">${won(rfAmt(m))} 복사</button>${m.refundDone?`<span class="pill ok">✅ 환불 완료</span><button class="btn s" data-rfundo="${m.id}">취소</button>`:`<button class="btn s p" data-rfdone="${m.id}">환불 완료</button>`}<button class="btn s" data-link="${m.id}">🔗 링크</button></div>
@@ -1327,7 +1337,7 @@ ${subtabs('pay',[{id:'p1',t:'1차 입금',n:g.members.filter(m=>!paid1(m)).lengt
         ${Object.keys(byN).map(n=>{const L=byN[n], q=L.reduce((a,x)=>a+(+x.i.q||0),0), f=L.reduce((a,x)=>a+Math.min(+x.i.rf||0,+x.i.q||0),0);return `
         <div class="grp" style="margin-top:10px"><div class="row between"><div><b>${esc(n)}</b> <span class="muted" style="font-size:12px">주문 ${q}개${f?` · <span style="color:var(--bad)">못 삼 ${f}개</span>`:' · 전부 구매'}</span></div>
           <span class="row" style="gap:4px"><button class="btn s" data-rfall="${esc(n)}" data-v="0">전부 ✅</button><button class="btn s" data-rfall="${esc(n)}" data-v="1">전부 ❌</button></span></div>
-          <div class="plist" style="margin-top:6px">${L.map(x=>`<div class="match"><span>${esc(x.m.name)} <span class="muted">×${x.i.q}</span></span><select data-rf="${x.m.id}:${x.k}" style="width:auto;padding:4px 8px;font-size:14px">${Array.from({length:(+x.i.q||0)+1},(_,r)=>`<option value="${r}" ${Math.min(+x.i.rf||0,+x.i.q||0)===r?'selected':''}>${r===0?'✅ 구매함':r===(+x.i.q||0)?'❌ 못 삼':'❌ '+r+'개 못 삼'}</option>`).join('')}</select></div>`).join('')}</div></div>`;}).join('')||'<p class="help">구매 내역이 없어요</p>'}
+          <div class="plist" style="margin-top:6px">${L.map(x=>`<div class="match"><span>${nmH(x.m)} <span class="muted">×${x.i.q}</span></span><select data-rf="${x.m.id}:${x.k}" style="width:auto;padding:4px 8px;font-size:14px">${Array.from({length:(+x.i.q||0)+1},(_,r)=>`<option value="${r}" ${Math.min(+x.i.rf||0,+x.i.q||0)===r?'selected':''}>${r===0?'✅ 구매함':r===(+x.i.q||0)?'❌ 못 삼':'❌ '+r+'개 못 삼'}</option>`).join('')}</select></div>`).join('')}</div></div>`;}).join('')||'<p class="help">구매 내역이 없어요</p>'}
       </div>`;})()}
     </div><div class="subpanel" ${sub('pay','p2')?'':'hidden'}>
       <div class="card">
@@ -1336,7 +1346,7 @@ ${subtabs('pay',[{id:'p1',t:'1차 입금',n:g.members.filter(m=>!paid1(m)).lengt
         <div class="plist">
           ${[...act].sort((a,b)=>(paid2(a)?1:0)-(paid2(b)?1:0)).map(m=>`
           <div class="prow c ${g.stage2Open&&!paid2(m)?'alert':''}">
-            <div class="nm">${esc(m.name)}${g.carts.length>1?` <span class="muted" style="font-weight:400;font-size:12px">${cartName(g,m.cart||0)}</span>`:''}</div><div class="amt num">${won(s2(m))}</div>
+            <div class="nm">${nmH(m)}${g.carts.length>1?` <span class="muted" style="font-weight:400;font-size:12px">${cartName(g,m.cart||0)}</span>`:''}</div><div class="amt num">${won(s2(m))}</div>
             <div class="sm">${isFeeG(g)&&!(+m.overseas)?'해외배송비 없음(수고비 공구) + ':'해외배송비 '+won(+m.overseas||0)+' + '}국내 ${won(dom(m).fee)} <span class="muted">(${esc(dom(m).t)})</span>${ex2Sum(m)?` + 추가 상품 ${won(ex2Sum(m))}`:''}</div>
             <div class="tools">${r2(m)?`<span class="pill no">${won(r2(m))} 남음</span><button class="btn s p" data-paid2="${m.id}">전액 확인</button><input data-part2="${m.id}" inputmode="numeric" placeholder="부분 입금액" value="${m.paid2||''}">`:`<span class="pill ok">✅ 입금 확인</span><button class="btn s" data-un2="${m.id}">취소</button>`}</div>
           </div>`).join('')||'<p class="help">참여자가 없어요</p>'}
@@ -1360,8 +1370,8 @@ ${subtabs('ship',[{id:'pickup',t:'택배 접수',c:'blue'},{id:'track',t:'운송
       <div class="card visitcard">
         <h2>방문택배 · 로지아이 접수 (${visit.length}명)</h2>
         <p class="help" style="margin-bottom:8px">일반택배를 고른 사람입니다. 엑셀 다운로드는 로지아이 다량접수 양식(순번·이름·핸드폰·우편번호·주소·상세주소·박스타입·물품명·제품단가·요청사항) 그대로 만들어집니다.</p>
-        <div class="plist">${[...visit].sort((a,b)=>(a.packed?1:0)-(b.packed?1:0)).map(m=>{const r=logiRow(g,m,0);return `<div class="prow ${m.packed?'packed':''} ${(!m.addr||!m.zip)?'alert':''}"><div class="nm">${esc(m.name)} <span class="muted" style="font-weight:400;font-size:13px">${esc(m.phone)}</span> ${dpill(m)}</div><div class="amt num">${won(s1(m))}</div>
-          <ul class="pack">${m.items.map(i=>`<li><span>${esc(i.n)}</span><span class="qty">× ${i.q}</span></li>`).join('')}</ul>
+        <div class="plist">${[...visit].sort((a,b)=>(a.packed?1:0)-(b.packed?1:0)).map(m=>{const r=logiRow(g,m,0);return `<div class="prow ${m.packed?'packed':''} ${(!m.addr||!m.zip)?'alert':''}"><div class="nm">${nmS(m)} <span class="muted" style="font-weight:400;font-size:13px">${esc(m.phone)}</span> ${dpill(m)}</div><div class="amt num">${won(shipVal(m))}</div>
+          ${packUl(m)}
           <div class="sm">${m.addr?(m.zip?'['+esc(m.zip)+'] ':'<span style="color:var(--bad)">[우편번호 없음] </span>')+esc(fullAddr(m)):'<span style="color:var(--bad)">배송지 미입력</span>'} · 박스 ${r.box}${m.memo?' · '+esc(m.memo):''}</div>
           <div class="tools"><label class="sw"><input type="checkbox" data-packed="${m.id}" ${m.packed?'checked':''}> 포장 완료</label></div></div>`;}).join('')||'<p class="help">방문택배 대상이 없어요</p>'}</div>
         <div class="row end" style="margin-top:10px">
@@ -1373,8 +1383,8 @@ ${subtabs('ship',[{id:'pickup',t:'택배 접수',c:'blue'},{id:'track',t:'운송
       <div class="card cvscard">
         <h2>편의점택배 · GS25 반값택배 (${conv.length}명)</h2>
         <p class="help" style="margin-bottom:8px">GS 반값택배 접수 화면에 칸마다 붙여 넣을 수 있게 각각 복사됩니다.</p>
-        <div class="plist">${[...conv].sort((a,b)=>(a.packed?1:0)-(b.packed?1:0)).map(m=>`<div class="prow ${m.packed?'packed':''} ${m.cvs?'':'alert'}"><div class="nm">${esc(m.name)} ${dpill(m)}</div><div class="amt num">${won(s1(m))}</div>
-          <ul class="pack">${m.items.map(i=>`<li><span>${esc(i.n)}</span><span class="qty">× ${i.q}</span></li>`).join('')}</ul>
+        <div class="plist">${[...conv].sort((a,b)=>(a.packed?1:0)-(b.packed?1:0)).map(m=>`<div class="prow ${m.packed?'packed':''} ${m.cvs?'':'alert'}"><div class="nm">${nmS(m)} ${dpill(m)}</div><div class="amt num">${won(shipVal(m))}</div>
+          ${packUl(m)}
           <div class="tools">
             <button class="btn s" data-copy="${esc(rcvOf(m))}" data-label="성함">성함 ${esc(rcvOf(m))}</button>
             <button class="btn s" data-copy="${esc(m.phone)}" data-label="휴대폰">휴대폰 ${esc(m.phone)}</button>
@@ -1392,9 +1402,9 @@ ${subtabs('ship',[{id:'pickup',t:'택배 접수',c:'blue'},{id:'track',t:'운송
         <div class="row" style="margin-bottom:8px;align-items:flex-end"><label class="f" style="flex:1 1 140px">택배사<select id="courierSel">${COURIERS.map(c=>`<option ${c===g.courier?'selected':''}>${c}</option>`).join('')}</select></label><button class="btn p" id="trackAll" ${g.members.some(m=>m.tracking)?'':'disabled'}>📡 배송 상태 조회</button></div>
         <p class="help" style="margin:-2px 0 10px">운송장이 있는 사람을 한 번에 조회해 배달 완료된 사람은 ✅로 표시합니다. 전원 배달 완료가 확인되면 진행 단계가 자동으로 "배송 완료"로 넘어가요. (사이트에 올리고 Apps Script에 스마트택배 API 키를 넣어야 동작 · 6시간마다 자동 조회도 설정할 수 있어요)</p>
         <div class="grp visit"><div class="grp-h">방문택배 (${visit.length}명)</div><p class="help" style="margin-bottom:6px">로지아이 엑셀로 자동 입력되거나 직접 넣을 수 있어요.</p>
-        <div class="plist">${visit.map(m=>`<div class="prow visit"><div class="nm">${esc(m.name)} ${dpill(m)}</div><div></div><div class="tools"><input data-track="${m.id}" placeholder="운송장 번호" value="${esc(m.tracking)}">${m.tracking?(m.delivered?`<span class="pill ok">✅ 배송 완료</span>`:m.trackLv?`<span class="pill">${esc(LV_TEXT[m.trackLv]||'')}</span>`:`<span class="pill ok">표시 중</span>`):''}</div></div>`).join('')||'<p class="help">없음</p>'}</div></div>
+        <div class="plist">${visit.map(m=>`<div class="prow visit"><div class="nm">${nmH(m)} ${dpill(m)}</div><div></div><div class="tools"><input data-track="${m.id}" placeholder="운송장 번호" value="${esc(m.tracking)}">${m.tracking?(m.delivered?`<span class="pill ok">✅ 배송 완료</span>`:m.trackLv?`<span class="pill">${esc(LV_TEXT[m.trackLv]||'')}</span>`:`<span class="pill ok">표시 중</span>`):''}</div></div>`).join('')||'<p class="help">없음</p>'}</div></div>
         <div class="grp cvs"><div class="grp-h">편의점택배 (${conv.length}명)</div><p class="help" style="margin-bottom:6px">GS 반값택배는 로지아이에 안 올라오므로 접수 후 받은 번호를 직접 넣어 주세요.</p>
-        <div class="plist">${conv.map(m=>`<div class="prow cvs"><div class="nm">${esc(m.name)} ${dpill(m)} <span class="muted" style="font-weight:400;font-size:12px">${esc(m.cvs||'')}</span></div><div></div><div class="tools"><input data-track="${m.id}" placeholder="GS 반값택배 운송장 번호 (직접 입력)" value="${esc(m.tracking)}">${m.tracking?(m.delivered?`<span class="pill ok">✅ 배송 완료</span>`:m.trackLv?`<span class="pill">${esc(LV_TEXT[m.trackLv]||'')}</span>`:`<span class="pill ok">표시 중</span>`):''}</div></div>`).join('')||'<p class="help">없음</p>'}</div></div>
+        <div class="plist">${conv.map(m=>`<div class="prow cvs"><div class="nm">${nmH(m)} ${dpill(m)} <span class="muted" style="font-weight:400;font-size:12px">${esc(m.cvs||'')}</span></div><div></div><div class="tools"><input data-track="${m.id}" placeholder="GS 반값택배 운송장 번호 (직접 입력)" value="${esc(m.tracking)}">${m.tracking?(m.delivered?`<span class="pill ok">✅ 배송 완료</span>`:m.trackLv?`<span class="pill">${esc(LV_TEXT[m.trackLv]||'')}</span>`:`<span class="pill ok">표시 중</span>`):''}</div></div>`).join('')||'<p class="help">없음</p>'}</div></div>
         <p class="help" style="margin-top:8px">번호를 넣고 Enter. 참여자 화면 진행 상황 탭에 바로 뜹니다.</p>
       </div>
     </div>
@@ -2200,7 +2210,7 @@ document.addEventListener('click',()=>setTimeout(fitAll,30),true);
 document.addEventListener('touchmove',e=>{ if(e.touches.length>1||(e.scale&&e.scale!==1)) e.preventDefault(); },{passive:false});
 
 /* 새 버전 자동 반영: 폰·깃허브가 예전 파일을 기억하고 있으면 최신 파일로 한 번 새로고침 */
-(function(){ if(!/^https?:/.test(location.protocol)) return; const MY='버전 12.01-①';
+(function(){ if(!/^https?:/.test(location.protocol)) return; const MY='버전 12.02-②';
   fetch(location.pathname+'?_='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{ const m=t.match(/버전 [0-9.]+-[①-⑳]/); const ord=v=>{const x=v.match(/([0-9]+)\.([0-9]+)-(.)/);return x?(+x[1])*10000+(+x[2])*100+('①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳'.indexOf(x[3])+1):0;}; if(!m||ord(m[0])<=ord(MY)) return;
     const k='gongu-verjump-'+m[0]; try{ if(sessionStorage.getItem(k)) return; sessionStorage.setItem(k,'1'); }catch(e){}
     location.replace(location.pathname+'?v='+Date.now()+location.hash); }).catch(()=>{}); })();
